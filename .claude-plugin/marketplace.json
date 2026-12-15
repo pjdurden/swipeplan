@@ -1,0 +1,14 @@
+{
+  "name": "swipeplan",
+  "description": "SwipePlan: plan GitHub features by swiping.",
+  "owner": {
+    "name": "pjdurden"
+  },
+  "plugins": [
+    {
+      "name": "swipeplan",
+      "source": "./",
+      "description": "Plan GitHub features by swiping. Your coding agent writes the questions, the spec, the code and the reviews; you answer from your phone."
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "name": "swipeplan",
+  "version": "0.1.0",
+  "description": "Plan GitHub features by swiping. Your coding agent writes the questions, the spec, the code and the reviews; you answer from your phone.",
+  "author": { "name": "pjdurden" },
+  "homepage": "https://github.com/pjdurden/swipeplan",
+  "repository": "https://github.com/pjdurden/swipeplan"
+}
