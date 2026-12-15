@@ -203,10 +203,13 @@ const actions = {
   finding(i, body) {
     if (!i.review || i.merged) fail('This review is closed');
     const f = i.review.findings.find((x) => x.id === body.id) || fail('Unknown finding');
-    if (f.answer || !['yes', 'no'].includes(body.v)) fail('That finding is already answered');
-    f.answer = body.v;
+    if (f.answer) fail('That finding is already answered');
+    const pick = f.options && /^o\d$/.test(body.v) ? f.options[+body.v[1]] : null;
+    if (pick) Object.assign(f, { yes: pick.label, fix: pick.fix, choice: pick.label });
+    else if (body.v !== 'no' && (body.v !== 'yes' || f.options)) fail('Pick one of the options');
+    f.answer = body.v === 'no' ? 'no' : 'yes';
     f.at = new Date().toISOString();
-    log({ issue: i.number, kind: 'review', pr: i.pr.number, reviewer: f.reviewer, finding: f.q, decision: body.v === 'yes' ? f.yes : f.no });
+    log({ issue: i.number, kind: 'review', pr: i.pr.number, reviewer: f.reviewer, finding: f.q, decision: f.answer === 'yes' ? f.yes : f.no });
     pipeline.syncPrLog(i);
   },
   async merge(i) {

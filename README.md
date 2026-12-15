@@ -87,13 +87,16 @@ node server.js --repo-path /path/to/your-repo --interval 10 --engine claude
    you made. A code reviewer checks the code and sorts the diff into what to
    read, skim, glance at and skip. Anything that needs you becomes a card.
    Reviews from other people on GitHub become cards too, marked with their
-   name.
+   name. A review that is too long for one card is summarised in a few
+   plain bullet points, with two or three ways to resolve it to pick from and
+   the full text one tap away.
 7. **Merge.** Your button, available once every finding is settled.
 
 <p>
   <img src="docs/screens/04-spec.png" width="240" alt="Spec with decision diagram">
   <img src="docs/screens/05-review.png" width="240" alt="Review screen">
   <img src="docs/screens/06-finding.png" width="240" alt="A review finding as a card">
+  <img src="docs/screens/08-long-review.png" width="240" alt="A long review, summarised with options">
 </p>
 
 ## Everything is written down

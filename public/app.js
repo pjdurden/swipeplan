@@ -437,6 +437,7 @@ function renderReview(v) {
 // One reviewer finding as a swipe card.
 function findingView(v, f) {
   const all = v.review.findings;
+  if (f.points || f.options) return longFindingView(v, f, all);
   app.innerHTML = `
     <div class="bar"><button id="back">&lsaquo; ${batch ? 'Issues' : 'Review'}</button><span class="mono">${all.length - v.review.open + 1} of ${all.length}</span><button hidden></button></div>
     <div class="context">${esc(v.title)}</div>
@@ -450,6 +451,32 @@ function findingView(v, f) {
       <div class="ctl"><button class="circle yes" id="yes" aria-label="${esc(f.yes)}">${ICON.yes}</button><span>${esc(f.yes)}</span></div>
     </div>`;
   mountSwipe((dir) => actReview(v.number, 'finding', { id: f.id, v: dir }));
+  app.querySelector('#back').onclick = () => { if (batch) return (location.hash = '#/'); answering = false; renderReview(v); };
+}
+
+// A finding too long for one card: a short explanation, then the ways to resolve it.
+function longFindingView(v, f, all) {
+  const human = f.reviewer === 'human';
+  const options = f.options || [{ label: f.yes, does: '' }];
+  app.innerHTML = `
+    <div class="bar"><button id="back">&lsaquo; ${batch ? 'Issues' : 'Review'}</button><span class="mono">${all.length - v.review.open + 1} of ${all.length}</span><button hidden></button></div>
+    <div class="context">${esc(v.title)}</div>
+    <div class="sheet">
+      <span class="mono">${human ? 'Review by ' + esc(f.author) : f.reviewer === 'spec' ? 'Spec review' : 'Code review'} &middot; <span class="risk ${f.risk}">${f.risk} risk</span></span>
+      <div class="q">${esc(f.q)}</div>
+      <span class="mono">In short</span>
+      ${f.points ? `<ul class="points">${f.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` : `<div class="whytext">${esc(f.detail)}</div>`}
+      ${f.where ? `<code class="where">${esc(f.where)}</code>` : ''}
+      ${f.original ? `<details class="orig"><summary>Read ${esc(f.author)}'s full review</summary><p>${esc(f.original)}</p></details>` : ''}
+      <span class="mono pick">What do you want to do?</span>
+      <div class="choices">${options.map((o, i) =>
+        `<button class="choice c${i % 4}" data-v="${f.options ? 'o' + i : 'yes'}"><span class="key">${'ABCD'[i % 4]}</span><span>${esc(o.label)}${o.does ? `<small>${esc(o.does)}</small>` : ''}</span></button>`).join('')}
+        <button class="choice leave" data-v="no"><span class="key">&times;</span><span>${esc(f.no)}<small>Change nothing</small></span></button></div>
+    </div>`;
+  app.querySelectorAll('.choice').forEach((b) => (b.onclick = () => {
+    app.querySelectorAll('.choice').forEach((x) => (x.disabled = true));
+    actReview(v.number, 'finding', { id: f.id, v: b.dataset.v });
+  }));
   app.querySelector('#back').onclick = () => { if (batch) return (location.hash = '#/'); answering = false; renderReview(v); };
 }
 

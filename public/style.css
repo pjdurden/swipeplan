@@ -131,6 +131,13 @@ form.add ::placeholder { color: var(--faint); }
 .choice .key { width: 34px; height: 34px; flex: none; border-radius: 10px; background: rgb(var(--c)); color: #0a0a0b;
   display: grid; place-items: center; font: 700 14px var(--mono); }
 .choice.c1 { --c: 196, 181, 253; } .choice.c2 { --c: 252, 211, 77; } .choice.c3 { --c: 110, 231, 183; }
+.choice small { display: block; margin-top: 3px; font-size: 14px; font-weight: 400; color: var(--dim); line-height: 1.35; }
+.choice.leave { --c: 161, 161, 170; }
+.sheet .points { margin: 6px 0 14px; padding-left: 20px; display: grid; gap: 8px; font-size: 16px; line-height: 1.4; }
+.sheet .pick { display: block; margin: 22px 0 10px; }
+.orig { margin-top: 12px; border: 1px solid var(--hair); border-radius: 12px; padding: 12px 14px; }
+.orig summary { font-size: 14px; font-weight: 600; cursor: pointer; }
+.orig p { margin: 10px 0 0; color: var(--dim); font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .center { display: flex; justify-content: center; margin-top: 18px; }
 
 /* Spec */
@@ -261,7 +268,7 @@ form.add ::placeholder { color: var(--faint); }
 .file .sz { white-space: nowrap; }
 .file i { position: absolute; left: 0; bottom: 3px; height: 2px; border-radius: 2px; background: var(--faint); }
 .risk.high { color: var(--no); } .risk.low { color: var(--dim); }
-.card .where { display: block; margin-top: 10px; font: 13px var(--mono); color: var(--text); word-break: break-all; }
+.card .where, .sheet .where { display: block; margin-top: 10px; font: 13px var(--mono); color: var(--text); word-break: break-all; }
 .verdict { max-width: 60%; }
 .btn[disabled] { opacity: .45; }
 .actions .btn:only-child { flex: 1; }
