@@ -99,6 +99,62 @@ node server.js --repo-path /path/to/your-repo --interval 10 --engine claude
   <img src="docs/screens/08-long-review.png" width="240" alt="A long review, summarised with options">
 </p>
 
+## Notifications
+
+SwipePlan can tell you when something new is waiting: questions, review
+findings, a spec to approve or a pull request to merge. Questions for several
+issues written in one pass arrive as one message. What you cause yourself in the
+app is not announced. Both ways are off until you turn them on under Settings.
+
+**On the device (Web Push).** Open Settings on the phone or laptop and press
+"Turn on". Browsers only allow this over HTTPS, or on the laptop itself at
+`localhost`; over a plain `http://` address the screen says so and shows no
+button. With Tailscale you can get an HTTPS address that only your own devices
+can open:
+
+```
+tailscale serve --bg 8791
+```
+
+Open the address it prints with `/?k=KEY` from your SwipePlan link added to the
+end. On an iPhone or iPad, first use Share, then Add to Home Screen, and turn
+notifications on from there. Messages are encrypted for your browser before
+they pass through its maker's push service.
+
+**A notification URL (ntfy or similar).** Works without HTTPS. Put a URL such as
+`https://ntfy.sh/your-secret-topic` in Settings and SwipePlan sends it a plain
+POST. That server can read the message, so it holds counts only ("2 issues with
+questions"), never titles, the repo name or your link. Pick a topic name nobody
+can guess. A login can go in the URL: `https://user:password@ntfy.example.com/topic`.
+
+"Send a test" under Settings tries every way you have set up. A message that
+fails is not retried; Settings shows the last error.
+
+## Start again after a restart
+
+By default the server runs until you stop it or the machine restarts. To have it
+start by itself, stop the running copy and run:
+
+```
+node server.js install-service
+```
+
+This is opt-in and undone with `node server.js uninstall-service`, which leaves
+your data alone. Add `--dir FOLDER` to only write the file there and look at it.
+
+- **macOS:** a launchd agent, `~/Library/LaunchAgents/com.swipeplan.server.plist`.
+  It starts when you log in, not before. If the repo is in Desktop, Documents or
+  Downloads, macOS may ask whether `node` can read that folder.
+- **Linux:** a systemd user unit, `~/.config/systemd/user/swipeplan.service`.
+  It starts when you log in; for a start at boot also run `loginctl enable-linger`.
+
+It is started again if it stops. The current `PATH`, `PORT` and `SWIPEPLAN_DATA`
+are saved in the file, so run `install-service` again after changing them or
+moving the app. Tokens set only in your terminal (`GH_TOKEN`,
+`ANTHROPIC_API_KEY`) are not saved: log in with `gh` and the agent's own command.
+Work that was running when the machine stopped shows up as "Needs a retry".
+The links are in `~/.swipeplan/server.log`.
+
 ## Everything is written down
 
 - Every answer is appended to `~/.swipeplan/log.jsonl`, with what each agent
@@ -111,7 +167,7 @@ node server.js --repo-path /path/to/your-repo --interval 10 --engine claude
 
 ## Settings
 
-Repo folder, agent and check interval are on the Settings screen. The rest
+Repo folder, agent, check interval and notifications are on the Settings screen. The rest
 lives in `~/.swipeplan/config.json` (restart the server after editing):
 
 | Key | Default | Meaning |
@@ -121,6 +177,7 @@ lives in `~/.swipeplan/config.json` (restart the server after editing):
 | `label` | `null` | Only pick up issues carrying this label |
 | `associations` | `["OWNER","MEMBER","COLLABORATOR"]` | Only read issues and reviews from these kinds of author |
 | `model` | `null` | Model passed to the agent; unset uses the agent's default |
+| `ntfyUrl` | `null` | Notification URL, also on the Settings screen |
 | `mode` | `"github"` | `"local"` runs against any local git repo without GitHub (issues in `~/.swipeplan/local/issues.json`) |
 
 Environment: `PORT` (default 8791), `SWIPEPLAN_DATA` (default `~/.swipeplan`).
@@ -136,9 +193,21 @@ Environment: `PORT` (default 8791), `SWIPEPLAN_DATA` (default `~/.swipeplan`).
 - Agent runs are charged to the account your agent CLI is logged into. Writing
   questions for one issue cost about $1 with Claude Code in testing.
 
+## Tests
+
+```
+node --test
+```
+
+No packages, network, login or agent runs needed: the tests use a fake `gh`, a
+fake `claude` and temporary folders.
+
 ## Status
 
 Early. Tested end to end with Claude Code in local mode (questions, spec,
-build, both reviews, fixes, merge). Not yet proven: the GitHub calls against a
-real repo, and the Codex agent, which is experimental. There are no push
-notifications yet, and the server does not restart itself after a reboot.
+build, both reviews, fixes, merge). The GitHub calls are tested against a fake
+`gh`, and the ones that only read against a public repo; a full run that writes
+to a real repo is not yet proven. A notification has gone through Google's push
+service to desktop Chrome; phones, Safari and Firefox are not yet tried. The
+service files are generated and checked by tests, but not yet proven across a
+real restart. The Codex agent is experimental.

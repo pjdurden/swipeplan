@@ -176,20 +176,84 @@ async function setupView() {
       <label><span>Look for new questions every</span>
         <div class="mins"><input name="intervalMinutes" type="number" inputmode="numeric" min="1" max="1440" value="${s.configured ? s.intervalMinutes : 10}" required><em>minutes</em></div>
         <small>How often the agent checks for new issues and new reviews and writes the next round of questions. 10 is the default.</small></label>
+      ${s.configured ? `<div class="notify"><span class="cap">Notifications</span><div id="push"></div></div>
+      <label><span>Notification URL (optional)</span>
+        <input name="ntfyUrl" value="${esc(s.ntfyUrl)}" placeholder="https://ntfy.sh/your-secret-topic" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <small>For ntfy or anything that accepts a plain POST. Works without HTTPS here. Sends counts only, no titles.</small></label>` : ''}
       <button class="btn primary wide">${s.configured ? 'Save' : 'Start'}</button>
       ${s.configured ? '<button type="button" class="btn wide" id="cancel" style="margin-top:10px">Cancel</button>' : ''}
     </form>`;
   const cancel = app.querySelector('#cancel');
   if (cancel) cancel.onclick = () => (location.hash = '#/');
+  if (s.configured) pushView(s.ntfyUrl).catch(showError);
   app.querySelector('form').onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     try {
-      await api('/setup', { repoPath: fd.get('repoPath'), engine: fd.get('engine'), intervalMinutes: Number(fd.get('intervalMinutes')) });
+      await api('/setup', { repoPath: fd.get('repoPath'), engine: fd.get('engine'), intervalMinutes: Number(fd.get('intervalMinutes')),
+        ...(s.configured ? { ntfyUrl: fd.get('ntfyUrl') } : {}) });
       if (location.hash === '#/' || !location.hash) route(); else location.hash = '#/';
     } catch (err) { showError(err); }
   };
 }
+
+// ---------- Notifications ----------
+
+// Why this browser cannot get notifications, or null when it can.
+function pushBlocked() {
+  if (!isSecureContext) return 'This page is open over plain HTTP, and browsers only allow notifications over HTTPS. Open SwipePlan through an HTTPS address (with Tailscale: <code>tailscale serve 8791</code>), or use a notification URL below.'.replace('8791', location.port || '8791');
+  if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) return Notification.permission === 'denied' ? 'Notifications are blocked for this site. Allow them in the browser’s site settings, then come back.' : null;
+  return /iPhone|iPad/.test(navigator.userAgent) ? 'On an iPhone or iPad, first tap Share, then Add to Home Screen, and open SwipePlan from there.'
+    : 'This browser does not support notifications. Use a notification URL below.';
+}
+
+async function pushView(savedUrl) {
+  const box = app.querySelector('#push');
+  const redraw = () => (box.isConnected ? pushView(savedUrl) : null);
+  const blocked = pushBlocked();
+  let reg = null, sub = null;
+  if (!blocked) {
+    await navigator.serviceWorker.register('/sw.js');
+    reg = await navigator.serviceWorker.ready;
+    sub = await reg.pushManager.getSubscription();
+  }
+  const info = await api('/push?endpoint=' + encodeURIComponent(sub ? sub.endpoint : ''));
+  const on = !!sub && info.known;
+  box.innerHTML = `<p>${blocked || (on ? 'On for this device.' : 'Get told when questions, reviews, specs or merges are waiting for you.')}</p>
+    ${info.error ? `<p class="bad">Last notification failed: ${esc(info.error)}</p>` : ''}
+    <div class="pair">${blocked ? '' : `<button type="button" class="btn" id="toggle">${on ? 'Turn off' : 'Turn on'}</button>`}
+    ${on || savedUrl ? '<button type="button" class="btn" id="test">Send a test</button>' : ''}</div>`;
+  const run = (id, fn) => {
+    const b = box.querySelector(id);
+    if (b) b.onclick = async () => { b.disabled = true; try { await fn(b); } catch (e) { b.disabled = false; showError(e); scrollTo(0, 0); } };
+  };
+  run('#toggle', async () => {
+    if (on) {
+      await api('/push/unsubscribe', { endpoint: sub.endpoint });
+      await sub.unsubscribe();
+      return redraw();
+    }
+    // Safari only asks when this is the first thing a tap does.
+    if (await Notification.requestPermission() !== 'granted') return redraw();
+    if (sub) await sub.unsubscribe(); // made for a server key that is gone
+    const key = Uint8Array.from(atob(info.key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    const fresh = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    await api('/push/subscribe', fresh.toJSON());
+    redraw();
+  });
+  run('#test', async (b) => {
+    const r = await api('/push/test', {});
+    if (r.errors.length) return redraw();
+    b.textContent = r.sent ? 'Sent' : 'No device reached';
+  });
+}
+
+// A tapped notification brings this page forward and tells it where to go.
+navigator.serviceWorker?.addEventListener('message', (e) => {
+  if (!e.data?.open) return;
+  const { hash } = new URL(e.data.open);
+  if (location.hash === hash) route(); else location.hash = hash;
+});
 
 // ---------- Waiting on the agent ----------
 

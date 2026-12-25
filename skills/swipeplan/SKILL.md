@@ -60,3 +60,7 @@ phone (same Wi-Fi, or Tailscale if they use it). Then tell them, briefly:
 - Agent runs are charged to the account their agent CLI is logged into.
 - The server stops when the machine restarts; asking you to start SwipePlan
   again brings it back with everything intact (state is in `~/.swipeplan`).
+  If they want it to start by itself, and only then, stop the copy you started
+  and run `node APP/server.js install-service`. `uninstall-service` undoes it.
+- Settings has notifications for when something is waiting. On a phone they need
+  HTTPS (the README explains `tailscale serve`) or an ntfy-style URL.

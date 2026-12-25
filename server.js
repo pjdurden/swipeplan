@@ -1,6 +1,10 @@
 // SwipePlan server. No dependencies: `node server.js`.
 // Runs on the laptop next to a clone of the repo; open the printed URL on a
 // phone or on this machine. Configure the repo in data/config.json.
+if (['install-service', 'uninstall-service'].includes(process.argv[2])) {
+  require('./lib/service').cli(process.argv.slice(2));
+  return;
+}
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -11,6 +15,8 @@ const { DATA, config, writeConfig, state, save, log, configured, findIssue } = r
 const deck = require('./lib/deck');
 const pipeline = require('./lib/pipeline');
 const { host } = require('./lib/github');
+const push = require('./lib/push');
+const notify = require('./lib/notify');
 
 const PORT = Number(process.env.PORT) || 8791;
 const PUBLIC = path.join(__dirname, 'public');
@@ -112,7 +118,7 @@ function detectRepo(dir) {
 
 function setupInfo() {
   return { configured: configured(), repo: config.repo, repoPath: config.repoPath, mode: config.mode, engine: config.engine,
-    intervalMinutes: config.intervalMinutes, locked: state.issues.length > 0,
+    intervalMinutes: config.intervalMinutes, ntfyUrl: config.ntfyUrl || '', locked: state.issues.length > 0,
     engines: { claude: installed('claude'), codex: installed('codex') },
     detected: configured() ? null : detectRepo(process.cwd()) };
 }
@@ -122,6 +128,7 @@ function applySetup(input) {
   const minutes = Math.round(Number(input.intervalMinutes ?? config.intervalMinutes));
   if (!(minutes >= 1 && minutes <= 1440)) fail('Minutes must be a number from 1 to 1440');
   changes.intervalMinutes = minutes;
+  if (input.ntfyUrl !== undefined) changes.ntfyUrl = notify.parseUrl(input.ntfyUrl);
   const engine = input.engine || config.engine;
   if (!['claude', 'codex'].includes(engine)) fail('The agent must be claude or codex');
   if (!installed(engine)) fail(`The ${engine} command is not installed on this laptop`);
@@ -234,10 +241,22 @@ const json = (res, code, obj) => {
   res.end(JSON.stringify(obj));
 };
 
+// Notifications: this browser's subscription, and a test message.
+const pushActions = {
+  subscribe: (body) => push.subscribe(body),
+  unsubscribe: (body) => push.unsubscribe(body.endpoint),
+  test: () => notify.test(),
+};
+const pushInfo = (endpoint) => ({ key: push.publicKey(), known: !!endpoint && push.knows(endpoint), error: state.notifyError || null });
+
 async function api(req, res, parts, query) {
   if (parts[0] === 'sync' && req.method === 'POST') { await pipeline.tick(); parts = ['issues']; req.method = 'GET'; }
   if (parts[0] === 'setup' && req.method === 'GET') return json(res, 200, setupInfo());
   if (parts[0] === 'setup' && req.method === 'POST') { applySetup(await readBody(req)); return json(res, 200, setupInfo()); }
+  if (parts[0] === 'push' && parts.length === 1 && req.method === 'GET') return json(res, 200, pushInfo(query.get('endpoint')));
+  if (parts[0] === 'push' && parts.length === 2 && req.method === 'POST' && Object.hasOwn(pushActions, parts[1])) {
+    return json(res, 200, (await pushActions[parts[1]](await readBody(req))) || {});
+  }
   if (parts[0] === 'next' && req.method === 'GET') return json(res, 200, nextItem(new Set(String(query.get('skip') || '').split(',').map(Number))));
   if (parts[0] !== 'issues') return json(res, 404, { error: 'Not found' });
   if (parts.length === 1 && req.method === 'GET') {
@@ -265,13 +284,14 @@ async function api(req, res, parts, query) {
   if (parts.length === 3 && req.method === 'POST' && Object.hasOwn(actions, parts[2])) {
     await actions[parts[2]](issue, await readBody(req));
     pipeline.advance(issue);
+    notify.seen(issue.number);
     save();
     return json(res, 200, view(issue, true));
   }
   return json(res, 404, { error: 'Not found' });
 }
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
 function authed(req) {
   const m = /(?:^|;\s*)sp_key=([a-f0-9]+)/.exec(req.headers.cookie || '');
@@ -285,11 +305,18 @@ http.createServer(async (req, res) => {
       res.writeHead(302, { 'set-cookie': `sp_key=${KEY}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax`, location: '/' });
       return res.end();
     }
-    if (!authed(req)) {
+    // The icon is fetched without the cookie when the app is added to a home screen.
+    if (!authed(req) && url.pathname !== '/icon.png') {
       res.writeHead(401, { 'content-type': 'text/plain' });
       return res.end('Open the link printed by the SwipePlan server (it contains the access key).');
     }
     if (url.pathname.startsWith('/api/')) return await api(req, res, url.pathname.slice(5).split('/').filter(Boolean), url.searchParams);
+    if (url.pathname === '/manifest.json') {
+      // An app on an iPhone home screen does not share Safari's cookies, so its start address carries the key.
+      // Only a browser that already has the key gets this far.
+      return json(res, 200, { name: 'SwipePlan', short_name: 'SwipePlan', id: '/', start_url: `/?k=${KEY}`, scope: '/', display: 'standalone',
+        background_color: '#0a0a0b', theme_color: '#0a0a0b', icons: [{ src: '/icon.png', sizes: '512x512', type: 'image/png' }] });
+    }
     const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
     const file = path.join(PUBLIC, rel);
     if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
@@ -300,6 +327,9 @@ http.createServer(async (req, res) => {
   } catch (e) {
     json(res, 400, { error: e.message });
   }
+}).on('error', (e) => {
+  console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is already in use. Is SwipePlan already running?` : e.message);
+  process.exit(1);
 }).listen(PORT, '0.0.0.0', () => {
   // Optional one-shot setup from the command line: --repo-path DIR --interval MINUTES --engine claude|codex
   const flag = (name) => { const at = process.argv.indexOf('--' + name); return at > 0 ? process.argv[at + 1] : undefined; };
@@ -313,5 +343,7 @@ http.createServer(async (req, res) => {
     : 'SwipePlan is running. Open the link below to connect a repo.');
   console.log(`  This laptop: http://localhost:${PORT}/?k=${KEY}`);
   for (const ip of ips) console.log(`  Phone:       http://${ip}:${PORT}/?k=${KEY}`);
+  notify.start(waiting);
+  pipeline.onSettled(notify.check);
   pipeline.start();
 });

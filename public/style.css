@@ -276,7 +276,7 @@ form.add ::placeholder { color: var(--faint); }
 /* Setup */
 .setup > label { display: block; margin-bottom: 24px; }
 .setup label > span { display: block; font: 500 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); margin-bottom: 10px; }
-.setup input[name=repoPath], .mins input { width: 100%; background: var(--s1); color: var(--text); border: 1px solid var(--hair); border-radius: 14px;
+.setup input[name=repoPath], .setup input[name=ntfyUrl], .mins input { width: 100%; background: var(--s1); color: var(--text); border: 1px solid var(--hair); border-radius: 14px;
   padding: 15px; font: 16px var(--mono); }
 .setup input:focus { outline: 0; border-color: var(--text); }
 .setup input[readonly] { color: var(--dim); }
@@ -290,6 +290,11 @@ form.add ::placeholder { color: var(--faint); }
 .seg label.off { opacity: .45; cursor: default; }
 .seg input { position: absolute; opacity: 0; }
 .seg b { display: block; font-size: 16px; } .seg i { font-style: normal; font-size: 13px; color: var(--dim); }
+.notify { margin-bottom: 24px; }
+.notify .cap { display: block; font: 500 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); margin-bottom: 10px; }
+.notify p { margin: 0 0 12px; font-size: 15px; } .notify p.bad { color: #ffd5db; }
+.notify code { font: 13px var(--mono); }
+.notify .pair { display: flex; gap: 10px; } .notify .pair .btn { flex: 1; }
 .qbtns { display: flex; gap: 16px; }
 
 /* Agent activity */
