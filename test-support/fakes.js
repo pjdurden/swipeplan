@@ -105,6 +105,6 @@ async function startServer(world, port) {
 }
 
 const issue = (number, title, extra = {}) => ({ number, title, body: 'Details', html_url: `https://github.com/${REPO}/issues/${number}`, author_association: 'OWNER', ...extra });
-const ISSUES = `GET repos/${REPO}/issues?state=open&per_page=50`;
+const ISSUES = `GET repos/${REPO}/issues?state=open&per_page=100&page=1`;
 
 module.exports = { REPO, ISSUES, issue, setup, startServer, until, tempDir };

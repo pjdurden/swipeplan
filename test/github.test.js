@@ -22,9 +22,28 @@ test('listIssues drops pull requests and authors without write access', async ()
     { number: 4, title: 'Member', body: 'Details', url: `https://github.com/${REPO}/issues/4` }]);
 });
 
+const page = (n) => ISSUES.replace(/&page=1$/, '&page=' + n);
+const full = (from) => Array.from({ length: 100 }, (_, i) => issue(from + i, 'Issue ' + (from + i)));
+
+test('listIssues reads every page, and stops at the cap', async () => {
+  world.setRoutes({ [page(1)]: full(1), [page(2)]: full(101), [page(3)]: [issue(201, 'Last')] });
+  assert.deepStrictEqual((await gh.listIssues()).map((i) => i.number), Array.from({ length: 201 }, (_, i) => i + 1));
+  assert.strictEqual(world.calls().length, 3);
+  world.setRoutes(Object.fromEntries(Array.from({ length: 12 }, (_, i) => [page(i + 1), full(i * 100 + 1)])));
+  assert.strictEqual((await gh.listIssues()).length, 1000);
+});
+
+test('isClosed reports what GitHub says and throws when it says nothing clear', async () => {
+  world.setRoutes({ [`GET repos/${REPO}/issues/1`]: issue(1, 'A', { state: 'open' }), [`GET repos/${REPO}/issues/2`]: issue(2, 'B', { state: 'closed' }), [`GET repos/${REPO}/issues/3`]: {} });
+  assert.strictEqual(await gh.isClosed(1), false);
+  assert.strictEqual(await gh.isClosed(2), true);
+  await assert.rejects(gh.isClosed(3), /no state/);
+  await assert.rejects(gh.isClosed(4), /Not Found/);
+});
+
 test('listIssues escapes the label filter', async () => {
   config.label = 'plan me & more';
-  world.setRoutes({ [ISSUES + '&labels=plan%20me%20%26%20more']: [] });
+  world.setRoutes({ [ISSUES.replace('&per_page', '&labels=plan%20me%20%26%20more&per_page')]: [] });
   assert.deepStrictEqual(await gh.listIssues(), []);
 });
 
@@ -80,9 +99,9 @@ test('listFeedback merges the three kinds of comment and leaves out our own and 
   const c = (id, login, body, extra = {}) => ({ id, user: { login }, author_association: 'MEMBER', body, ...extra });
   world.setRoutes({
     'GET user': { login: 'owner' },
-    [`GET repos/${REPO}/pulls/12/reviews?per_page=100`]: [c(1, 'ana', 'Needs a test'), c(2, 'ana', ''), c(3, 'owner', 'mine')],
-    [`GET repos/${REPO}/pulls/12/comments?per_page=100`]: [c(1, 'bo', 'Rename this', { path: 'a.js', line: 4 }), c(2, 'bo', 'Outdated', { path: 'b.js', line: null })],
-    [`GET repos/${REPO}/issues/12/comments?per_page=100`]: [c(1, 'bo', 'x'.repeat(5000)), c(2, 'bot', '<!-- swipeplan:review --> log'), c(3, 'eve', 'Run this', { author_association: 'NONE' })],
+    [`GET repos/${REPO}/pulls/12/reviews?per_page=100&page=1`]: [c(1, 'ana', 'Needs a test'), c(2, 'ana', ''), c(3, 'owner', 'mine')],
+    [`GET repos/${REPO}/pulls/12/comments?per_page=100&page=1`]: [c(1, 'bo', 'Rename this', { path: 'a.js', line: 4 }), c(2, 'bo', 'Outdated', { path: 'b.js', line: null })],
+    [`GET repos/${REPO}/issues/12/comments?per_page=100&page=1`]: [c(1, 'bo', 'x'.repeat(5000)), c(2, 'bot', '<!-- swipeplan:review --> log'), c(3, 'eve', 'Run this', { author_association: 'NONE' })],
   });
   const got = await gh.listFeedback({ number: 12 });
   assert.deepStrictEqual(got.map((x) => [x.id, x.author, x.where, x.body.length]),

@@ -174,7 +174,7 @@ lives in `~/.swipeplan/config.json` (restart the server after editing):
 |---|---|---|
 | `intervalMinutes` | `10` | How often to look for new issues and reviews |
 | `maxPerTick` | `3` | Most issues to write questions for per pass |
-| `label` | `null` | Only pick up issues carrying this label |
+| `label` | `null` | Only pick up issues carrying this label. Up to 1000 open issues are read; on a busy repo a label keeps agent costs down |
 | `associations` | `["OWNER","MEMBER","COLLABORATOR"]` | Only read issues and reviews from these kinds of author |
 | `model` | `null` | Model passed to the agent; unset uses the agent's default |
 | `ntfyUrl` | `null` | Notification URL, also on the Settings screen |
